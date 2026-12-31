@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<!--
+  The home page: a small chat window for the gateway.
+
+  It is one plain HTML file with no framework and no build step. Spring Boot serves it at
+  http://127.0.0.1:8080 because it is in src/main/resources/static.
+
+  The page has three parts:
+    1. style   how it looks
+    2. body    the header, the conversation, the question box and the footer
+    3. script  sends questions to POST /v1/chat and draws the answers
+
+  Created by Vivek's Labs, https://vivek.id
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>LLM Gateway | Vivek's Labs</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M8 16h16' stroke='%238794a8' stroke-width='3'/%3E%3Ccircle cx='8' cy='16' r='6' fill='%230b7a5b'/%3E%3Ccircle cx='24' cy='16' r='6' fill='%233653d1'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --page: #eef2f7;
+    --surface: #ffffff;
+    --ink: #1a2940;
+    --muted: #55647a;
+    --line: #c9d3e0;
+    --local: #0b7a5b;
+    --cloud: #3653d1;
+    --saved: #8f5b00;
+    --failed: #b3261e;
+    --question: #1a2940;
+    --question-ink: #ffffff;
+    --sign: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --code: "Cascadia Code", Consolas, ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #15202f;
+      --surface: #1f2d41;
+      --ink: #e8eef7;
+      --muted: #a5b3c7;
+      --line: #3b4c65;
+      --local: #4cc79f;
+      --cloud: #93a8ff;
+      --saved: #e5b04c;
+      --failed: #ff9489;
+      --question: #34496a;
+      --question-ink: #ffffff;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column; height: 100dvh;
+    background: var(--page); color: var(--ink); font: 1rem/1.55 var(--text);
+  }
+  .column { width: 100%; max-width: 46rem; margin: 0 auto; padding: 0 1.25rem; }
+  a { color: var(--cloud); }
+  button, textarea, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--cloud); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* Top bar */
+  .top { background: var(--surface); border-bottom: 1px solid var(--line); }
+  .top .column { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.75rem; }
+  .top h1 { margin: 0; font: 600 1.375rem/1.2 var(--sign); }
+  .swagger { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; text-underline-offset: .2em; }
+  .swagger svg { width: .9em; height: .9em; }
+
+  /* Conversation */
+  main { flex: 1; min-height: 0; overflow-y: auto; }
+  .intro { padding: 1.75rem 0 .5rem; }
+  .intro p { margin: 0; max-width: 40rem; }
+  .intro details { margin-top: .75rem; }
+  .intro summary { width: fit-content; cursor: pointer; font-weight: 600; }
+  .intro dl { margin: .75rem 0 0; display: grid; grid-template-columns: 9.5rem 1fr; gap: .6rem 1rem; }
+  .intro dt { font-weight: 600; }
+  .intro dd { margin: 0; color: var(--muted); }
+  .starters { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+  .starters button { padding: .45rem .9rem; border: 1px solid var(--line); border-radius: 1.2rem; background: var(--surface); text-align: left; }
+  .starters button:hover { border-color: var(--ink); }
+
+  #chat { padding: 1rem 0 2rem; }
+  .question {
+    width: fit-content; max-width: 85%; margin: 1.75rem 0 0 auto; padding: .6rem 1rem;
+    background: var(--question); color: var(--question-ink); border-radius: 1.1rem 1.1rem .25rem 1.1rem;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .kept { margin: .3rem 0 0; text-align: right; font-size: .875rem; color: var(--local); }
+  .answer { margin-top: 1rem; overflow-wrap: anywhere; }
+  .answer > :first-child { margin-top: 0; }
+  .answer p, .answer ul, .answer ol { margin: .7rem 0 0; }
+  .answer h3 { margin: 1.1rem 0 0; font-size: 1.05rem; }
+  .answer ul, .answer ol { padding-left: 1.4rem; }
+  .answer code { font: .9em var(--code); background: var(--surface); padding: .1em .3em; border-radius: .25rem; }
+  .answer pre { margin: .8rem 0 0; padding: .8rem 1rem; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: .4rem; }
+  .answer pre code { padding: 0; background: none; }
+
+  /* The route: which stop answered */
+  .route { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .8rem; font: .95rem/1.3 var(--sign); color: var(--muted); }
+  .stop { display: inline-flex; align-items: center; gap: .4rem; }
+  .stop svg { width: 1rem; height: 1rem; flex: none; }
+  .stop.reached { font-weight: 600; }
+  .stop.reached.local { color: var(--local); }
+  .stop.reached.online { color: var(--cloud); }
+  .stop.reached.saved { color: var(--saved); }
+  .stop.failed { color: var(--failed); }
+  .track { width: 2.25rem; height: 0; border-top: 3px dotted var(--line); }
+  .track.local { border-top: 3px solid var(--local); }
+  .track.online { border-top: 3px solid var(--cloud); }
+  .took { margin-left: .5rem; }
+  .why { margin: .25rem 0 0; font-size: .875rem; color: var(--muted); }
+
+  .waiting { margin-top: 1rem; color: var(--muted); }
+  .waiting .dots { display: inline-flex; gap: .3rem; margin-right: .5rem; }
+  .waiting .dots i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); animation: pulse 1.2s infinite; }
+  .waiting .dots i:nth-child(2) { animation-delay: .2s; }
+  .waiting .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes pulse { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .waiting .dots i { animation: none; } }
+
+  .problem { margin-top: 1rem; padding: .1rem 0 .1rem 1rem; border-left: 4px solid var(--failed); }
+  .problem p { margin: 0; }
+  .problem ul { margin: .4rem 0; padding-left: 1.2rem; color: var(--muted); }
+  .problem button { margin-top: .5rem; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); font-weight: 600; }
+
+  /* Question box */
+  .ask { background: var(--surface); border-top: 1px solid var(--line); padding: .9rem 0 1rem; }
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem 1.5rem; margin-bottom: .8rem; }
+  .option { display: grid; grid-template-columns: auto 1fr; gap: 0 .6rem; cursor: pointer; }
+  .option input { width: 1.1rem; height: 1.1rem; margin: .22rem 0 0; accent-color: var(--local); }
+  .option b { font-weight: 600; }
+  .option small { grid-column: 2; font-size: .875rem; line-height: 1.4; color: var(--muted); }
+  .box { display: flex; align-items: flex-end; gap: .6rem; }
+  textarea {
+    flex: 1; min-width: 0; min-height: 2.9rem; max-height: 11rem; resize: none; padding: .65rem .9rem;
+    border: 1px solid var(--muted); border-radius: .5rem; background: var(--page); line-height: 1.5;
+  }
+  textarea:focus-visible { outline-offset: -1px; border-color: transparent; }
+  textarea::placeholder { color: var(--muted); opacity: 1; }
+  #send { min-width: 5rem; height: 2.9rem; border: 0; border-radius: .5rem; background: var(--local); color: #fff; font-weight: 600; }
+  #send.stop-now { background: var(--failed); }
+  @media (prefers-color-scheme: dark) { #send, #send.stop-now { color: #10202b; } }
+  .below { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: .5rem; font-size: .875rem; color: var(--muted); }
+  #new { padding: .1rem 0; border: 0; background: none; color: var(--cloud); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; white-space: nowrap; }
+
+  /* Before the first question, the question box sits just below the introduction.
+     Once a chat starts, the conversation takes the free space and the box moves down. */
+  body.empty main { flex: 0 1 auto; }
+  body.empty #chat { padding: 0; }
+  body.empty .ask { background: none; border-top: 0; padding-top: 1.5rem; }
+  body.empty textarea { background: var(--surface); }
+
+  /* Branding, always at the end of the page */
+  .brand { margin-top: auto; background: var(--surface); border-top: 1px solid var(--line); }
+  .brand p { margin: 0; padding: .6rem 0; text-align: center; font: .95rem/1.4 var(--sign); color: var(--muted); }
+  .brand a { font-weight: 600; text-underline-offset: .2em; }
+
+  @media (max-width: 36rem) {
+    .column { padding: 0 1rem; }
+    .top h1 { font-size: 1.15rem; }
+    .intro dl { grid-template-columns: 1fr; gap: .1rem; }
+    .intro dd { margin-bottom: .6rem; }
+    .options { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body class="empty">
+
+<header class="top">
+  <div class="column">
+    <h1>LLM Gateway</h1>
+    <a class="swagger" href="/swagger-ui.html" target="_blank" rel="noopener">Test all APIs here
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3H3v10h10v-3M9 2h5v5M14 2 7 9"/></svg>
+      <span class="sr">(opens Swagger in a new tab)</span></a>
+  </div>
+</header>
+
+<main id="scroll">
+  <div class="column">
+    <section class="intro" aria-label="About this chat">
+      <p>An LLM gateway is one front door to several AI models. Ask a question below to try it. <span id="order">If the first model can’t answer, the next one does.</span></p>
+      <details>
+        <summary>How it works</summary>
+        <dl>
+          <dt>Who answered</dt>
+          <dd>The line under each answer shows which model wrote it, and how long it took. Green means it ran on this PC. Blue means it was online.</dd>
+          <dt>Follow-up questions</dt>
+          <dd>Recent questions and answers are sent along with each new one, so you can ask “and what about Japan?”.</dd>
+          <dt>Saved answers</dt>
+          <dd>If the same conversation was answered in the last hour, you get the saved answer straight away.</dd>
+          <dt>Keep on this PC</dt>
+          <dd>Your question never goes to an online model, even if the one on this PC is stopped. If you turn this off later, the questions you asked with it on are left out of what is sent.</dd>
+          <dt>Your chat history</dt>
+          <dd>It stays in this browser until you choose New chat.</dd>
+        </dl>
+      </details>
+      <div class="starters" id="starters">
+        <button type="button">What is the capital of France?</button>
+        <button type="button">Explain DNS in one sentence</button>
+        <button type="button">Write a Java method that reverses a string</button>
+      </div>
+    </section>
+    <div id="chat" role="log" aria-label="Conversation"></div>
+  </div>
+</main>
+
+<form class="ask" id="form">
+  <div class="column">
+    <div class="options">
+      <label class="option"><input type="checkbox" id="keepLocal"><b>Keep on this PC</b>
+        <small>Never sends your question online. If the model on this PC is stopped, you get no answer.</small></label>
+      <label class="option"><input type="checkbox" id="skipCache"><b>Skip cache</b>
+        <small>Always asks the model again instead of showing a saved answer.</small></label>
+    </div>
+    <div class="box">
+      <label class="sr" for="text">Your question</label>
+      <textarea id="text" rows="1" placeholder="Type your question" autofocus></textarea>
+      <button id="send" type="submit">Send</button>
+    </div>
+    <div class="below"><span>Models can be wrong. Check anything important.</span><button type="button" id="new">New chat</button></div>
+  </div>
+</form>
+
+<footer class="brand">
+  <div class="column">
+    <p>Created by <a href="https://vivek.id" target="_blank" rel="noopener">Vivek’s Labs<span class="sr"> (opens in a new tab)</span></a></p>
+  </div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORE = 'llm-gateway-chat';
+  const EARLIER_TURNS = 9;   // 9 questions + 9 answers + the new question = 19 messages
+
+  const $ = id => document.getElementById(id);
+  const chat = $('chat'), scroller = $('scroll'), text = $('text'), send = $('send');
+  const keepLocal = $('keepLocal'), skipCache = $('skipCache');
+
+  // One turn: { question, keptLocal, state: 'waiting' | 'done' | 'failed', reply, problem }
+  let turns = [];
+  let running = null;        // AbortController of the question being answered
+
+  /* ---------- Saving in this browser. Nothing is saved on the server. ---------- */
+
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ turns, keepLocal: keepLocal.checked, skipCache: skipCache.checked }));
+    } catch { /* private window or full storage: the chat still works, it just isn't kept */ }
+  }
+
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE)) || {};
+      turns = Array.isArray(saved.turns) ? saved.turns : [];
+      keepLocal.checked = saved.keepLocal === true;
+      skipCache.checked = saved.skipCache === true;
+    } catch { turns = []; }
+    for (const turn of turns) {
+      if (turn.state === 'waiting') {
+        turn.state = 'failed';
+        turn.problem = { message: 'The page was closed before the answer arrived.' };
+      }
+    }
+  }
+
+  /* ---------- Asking ---------- */
+
+  /**
+   * The gateway does not remember earlier messages, so each request carries the recent
+   * conversation. That is what makes follow-up questions such as "And of Japan?" work.
+   */
+  function messagesFor(turn) {
+    const earlier = turns
+      .slice(0, turns.indexOf(turn))
+      .filter(t => t.state === 'done')
+      // A question kept on this PC must not go online later as part of the history.
+      .filter(t => turn.keptLocal || !t.keptLocal)
+      .slice(-EARLIER_TURNS);
+    return [
+      ...earlier.flatMap(t => [
+        { role: 'user', content: t.question },
+        { role: 'assistant', content: t.reply.answer }
+      ]),
+      { role: 'user', content: turn.question }
+    ];
+  }
+
+  /** Sends one question to POST /v1/chat and shows the answer, or explains what went wrong. */
+  async function ask(turn) {
+    turn.state = 'waiting';
+    turn.keptLocal = keepLocal.checked;
+    delete turn.problem;
+
+    const body = { messages: messagesFor(turn) };
+    if (turn.keptLocal) body.allowCloud = false;
+    if (skipCache.checked) body.noCache = true;
+
+    const controller = running = new AbortController();
+    render();
+    toBottom();
+    save();
+    try {
+      const response = await fetch('/v1/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      const json = await response.json().catch(() => ({}));
+      if (response.ok) {
+        turn.reply = json;
+        turn.state = 'done';
+      } else {
+        turn.problem = explain(response.status, json, turn);
+        turn.state = 'failed';
+      }
+    } catch (error) {
+      turn.problem = { message: error.name === 'AbortError'
+        ? 'You stopped this question.'
+        : 'The gateway isn’t running. Start the Spring Boot app, then try again.' };
+      turn.state = 'failed';
+    }
+    if (running !== controller) return;   // New chat was chosen while waiting
+    running = null;
+    render();
+    toBottom();
+    save();
+    text.focus();
+  }
+
+  /** Turns an error reply from the gateway into a sentence the user can act on. */
+  function explain(status, json, turn) {
+    if (status === 503 && json.providers) {
+      const reasons = Object.entries(json.providers)
+        .filter(([, reason]) => !wasSkipped(reason))
+        .map(sentence);
+      return turn.keptLocal
+        ? { message: 'No model on this PC can answer, and this question was kept on this PC, so it wasn’t sent online. Start the local model, or turn off Keep on this PC.', reasons }
+        : { message: 'No model can answer right now.', reasons };
+    }
+    return { message: json.detail || `The gateway returned an error (HTTP ${status}).` };
+  }
+
+  /* ---------- Drawing. Model text is only ever added as text, never as HTML. ---------- */
+
+  function el(tag, className, ...children) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.append(...children);
+    return node;
+  }
+
+  const TITLES = { openrouter: 'OpenRouter', openai: 'OpenAI', deepseek: 'DeepSeek', lmstudio: 'LM Studio', vllm: 'vLLM' };
+  const title = name => TITLES[name] || name.charAt(0).toUpperCase() + name.slice(1);
+
+  const wasSkipped = reason => reason.startsWith('Skipped');
+
+  /** ["groq", "groq limit reached"] becomes "Groq limit reached". */
+  function sentence([name, reason]) {
+    return reason.toLowerCase().startsWith(name)
+      ? title(name) + reason.slice(name.length)
+      : `${title(name)}: ${reason}`;
+  }
+
+  function render() {
+    document.body.classList.toggle('empty', turns.length === 0);
+    $('starters').hidden = turns.length > 0;
+    $('new').hidden = turns.length === 0;
+    send.textContent = running ? 'Stop' : 'Send';
+    send.classList.toggle('stop-now', !!running);
+    chat.replaceChildren(...turns.flatMap(drawTurn));
+  }
+
+  function drawTurn(turn) {
+    const nodes = [el('div', 'question', el('span', 'sr', 'You asked: '), turn.question)];
+    if (turn.keptLocal) nodes.push(el('p', 'kept', 'Kept on this PC'));
+    if (turn.state === 'waiting') nodes.push(drawWaiting());
+    if (turn.state === 'failed') nodes.push(drawProblem(turn));
+    if (turn.state === 'done') {
+      nodes.push(el('div', 'answer', ...markdown(turn.reply.answer)), ...drawRoute(turn.reply));
+    }
+    return nodes;
+  }
+
+  function drawWaiting() {
+    const note = el('span', '', 'Waiting for an answer');
+    setTimeout(() => {
+      if (note.isConnected) note.textContent = 'Still working. The first question can take a minute while the model loads.';
+    }, 6000);
+    return el('div', 'waiting', el('span', 'dots', el('i'), el('i'), el('i')), note);
+  }
+
+  function drawProblem(turn) {
+    const box = el('div', 'problem', el('p', '', turn.problem.message));
+    if (turn.problem.reasons?.length) {
+      box.append(el('ul', '', ...turn.problem.reasons.map(reason => el('li', '', reason))));
+    }
+    if (turn === turns[turns.length - 1]) {
+      const again = el('button', '', 'Try again');
+      again.type = 'button';
+      again.onclick = () => { if (!running) ask(turn); };
+      box.append(again);
+    }
+    return box;
+  }
+
+  /** Draws the line under an answer: which providers failed, which one answered, and how long it took. */
+  function drawRoute(reply) {
+    const seconds = reply.latencyMs < 100 ? 'under 0.1 s' : `${(reply.latencyMs / 1000).toFixed(1)} s`;
+    if (reply.cached) {
+      return [
+        el('div', 'route', stop('saved', 'reached', 'Saved answer'), el('span', 'took', seconds)),
+        el('p', 'why', `First written by ${title(reply.provider)}. No model was asked this time.`)
+      ];
+    }
+    const failed = Object.entries(reply.passedOver || {}).filter(([, reason]) => !wasSkipped(reason));
+    const where = reply.sentOnline ? 'online' : 'local';
+    const route = el('div', 'route');
+    for (const [name] of failed) {
+      route.append(stop('', 'failed', title(name)), el('span', `track ${where}`), el('span', 'sr', 'could not answer.'));
+    }
+    route.append(el('span', 'sr', 'Answered by '), stop(where, 'reached', title(reply.provider)), el('span', 'took', seconds));
+    return failed.length
+      ? [route, el('p', 'why', `${title(reply.provider)} answered because: ${failed.map(sentence).join('. ')}.`)]
+      : [route];
+  }
+
+  function stop(name, state, label) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    const shape = document.createElementNS(NS, state === 'failed' ? 'path' : 'circle');
+    if (state === 'failed') {
+      shape.setAttribute('d', 'M3 3l10 10M13 3L3 13');
+      shape.setAttribute('stroke', 'currentColor');
+      shape.setAttribute('stroke-width', '3');
+    } else {
+      shape.setAttribute('cx', 8); shape.setAttribute('cy', 8); shape.setAttribute('r', 6.5);
+      shape.setAttribute('fill', 'currentColor');
+    }
+    svg.append(shape);
+    return el('span', `stop ${state} ${name}`, svg, label);
+  }
+
+  /** The small part of Markdown that models use most: code, lists, headings, bold. */
+  function markdown(source) {
+    const nodes = [];
+    const lines = source.replace(/\r/g, '').split('\n');
+    let paragraph = [];
+    const flush = () => {
+      if (paragraph.length) nodes.push(el('p', '', ...inline(paragraph.join('\n'))));
+      paragraph = [];
+    };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const item = /^\s*(?:[-*+]|(\d+)[.)])\s+(.*)/.exec(line);
+      const heading = /^#{1,6}\s+(.*)/.exec(line);
+      if (/^\s*```/.test(line)) {
+        flush();
+        const code = [];
+        while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
+        nodes.push(el('pre', '', el('code', '', code.join('\n'))));
+      } else if (item) {
+        flush();
+        const tag = item[1] ? 'OL' : 'UL';
+        let list = nodes[nodes.length - 1];
+        if (!list || list.tagName !== tag) {
+          list = el(tag);
+          if (item[1]) list.start = Number(item[1]);
+          nodes.push(list);
+        }
+        list.append(el('li', '', ...inline(item[2])));
+      } else if (heading) {
+        flush();
+        nodes.push(el('h3', '', ...inline(heading[1])));
+      } else if (!line.trim()) {
+        flush();
+      } else {
+        paragraph.push(line);
+      }
+    }
+    flush();
+    return nodes;
+  }
+
+  function inline(value) {
+    return value.split(/(`[^`]+`|\*\*[^*]+\*\*|\n)/).filter(Boolean).map(part => {
+      if (part === '\n') return el('br');
+      if (/^`[^`]+`$/.test(part)) return el('code', '', part.slice(1, -1));
+      if (/^\*\*[^*]+\*\*$/.test(part)) return el('strong', '', part.slice(2, -2));
+      return part;
+    });
+  }
+
+  const toBottom = () => { scroller.scrollTop = scroller.scrollHeight; };
+
+  function fitText() {
+    text.style.height = 'auto';
+    text.style.height = `${text.scrollHeight + 2}px`;
+  }
+
+  /* ---------- Buttons and keys ---------- */
+
+  function submit(question) {
+    if (running || !question.trim()) return;
+    const turn = { question: question.trim() };
+    turns.push(turn);
+    text.value = '';
+    fitText();
+    ask(turn);
+  }
+
+  $('form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (running) running.abort(); else submit(text.value);
+  });
+  text.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      submit(text.value);
+    }
+  });
+  text.addEventListener('input', fitText);
+  $('starters').addEventListener('click', event => {
+    if (event.target.matches('button')) submit(event.target.textContent);
+  });
+  $('new').addEventListener('click', () => {
+    const old = running;
+    running = null;
+    old?.abort();
+    turns = [];
+    render();
+    save();
+    scroller.scrollTop = 0;
+    text.focus();
+  });
+  keepLocal.addEventListener('change', save);
+  skipCache.addEventListener('change', save);
+
+  /** Says who goes first, from the gateway's real order. */
+  async function describeOrder() {
+    try {
+      const names = Object.keys(await (await fetch('/v1/providers')).json()).map(title);
+      $('order').textContent = names.length === 1
+        ? `${names[0]} answers every question.`
+        : `${names[0]} goes first. If it can’t answer, the question goes to ${names.slice(1).join(', then ')}.`;
+    } catch { /* keep the general sentence */ }
+  }
+
+  describeOrder();
+  load();
+  render();
+  if (turns.length) toBottom();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+# Settings for the app. Restart it after a change.
+#
+#   ${NAME:default} means: use the environment variable NAME if it is set, otherwise the default.
+#   Use spaces in this file, never the Tab key. One Tab stops the app from starting.
+
+spring:
+  application:
+    name: llm-gateway
+
+  # The database that records tokens and cost. H2 runs inside the app, so there is nothing to install.
+  #   file:./data/gateway   saves it in the data folder of the project, so totals are kept after a restart.
+  #                         Delete that folder to start again from zero.
+  datasource:
+    url: jdbc:h2:file:./data/gateway
+    username: sa
+    password: ""
+
+  jackson:
+    write:
+      write-bigdecimal-as-plain: true   # show costs as 0.000024, not 2.4E-5
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update                  # creates the usage_record table automatically
+
+# The web server.
+#   127.0.0.1 means that only this computer can connect. The gateway has no login, so keep it this way
+#   unless you add one.
+#     Chat page   http://127.0.0.1:8080
+#     Swagger     http://127.0.0.1:8080/swagger-ui.html
+server:
+  address: 127.0.0.1
+  port: 8080
+
+# Swagger, the page for trying the APIs.
+springdoc:
+  override-with-generic-response: false   # list only the responses that each API declares
+  default-produces-media-type: application/json
+  swagger-ui:
+    try-it-out-enabled: true              # the Execute button is ready to use
+    display-request-duration: true
+
+gateway:
+  # Tried from left to right. This list is also the on/off switch: a provider that is
+  # not listed is never used.
+  provider-order: [ollama, gemini]
+  # May questions go to online services? Used when a request doesn't set allowCloud itself.
+  # Set it to false if questions should stay on this PC unless the user says otherwise.
+  allow-cloud-by-default: true
+
+  # The model on this PC. See docs/setup-ollama.md.
+  ollama:
+    base-url: http://127.0.0.1:11434    # Ollama's default address and port
+    model: qwen3.5:4b                   # must be downloaded first: ollama pull qwen3.5:4b
+    think: false                        # true lets the model reason first: better, but slower
+    keep-alive: 10m                     # how long the model stays in memory after a question
+    connect-timeout: 500ms              # short, so a stopped Ollama is noticed quickly
+    read-timeout: 120s        # the first call has to load the model
+
+  # Google's online model. See docs/setup-gemini.md.
+  gemini:
+    base-url: https://generativelanguage.googleapis.com
+    model: gemini-3.5-flash-lite
+    api-key: ${GEMINI_API_KEY:}         # read from the environment. Never write the key here
+    connect-timeout: 5s
+    read-timeout: 60s
+    # Set to true only if you link billing to your Google project.
+    billing-enabled: false
+
+  # ---------------------------------------------------------------------------------------
+  # MORE AI SERVICES, WITHOUT CODE CHANGES
+  #
+  # Any service that accepts OpenAI's chat format can be added here.
+  #
+  # HOW TO ADD ONE
+  #   1. Create an account with the service and make an API key.
+  #   2. Save the key as an environment variable, then restart Eclipse. Never write it here.
+  #   3. Below, remove the "# " in front of "openai-compatible:" and of the service's lines.
+  #   4. Replace choose-a-model with a model name from the page in the service's comment.
+  #   5. Add the service's name to provider-order above, for example:
+  #        provider-order: [ollama, gemini, openrouter]
+  #   6. Restart the gateway. The console shows "Providers in use, in order: ...".
+  #
+  # HOW TO TURN ONE OFF
+  #   Remove its name from provider-order. Its settings can stay: it is never called,
+  #   and it needs no key.
+  #
+  # SETTINGS
+  #   name             Your own name for it, used in provider-order. Must be unique.
+  #   base-url         The address before /chat/completions.
+  #   model            The model name, exactly as the service writes it.
+  #   api-key          Always ${SOME_VARIABLE:}. Not needed for a server on this PC.
+  #   cloud            Required. true = online service, skipped when allowCloud is false.
+  #                    false = runs on this PC. NEVER use false for an online service,
+  #                    because private questions would be sent to it.
+  #   billing-enabled  true if you pay for it. Then also add the model to "pricing" below.
+  #   max-tokens-field Optional. Newer OpenAI models need max_completion_tokens.
+  #   connect-timeout, read-timeout   Optional. 5s and 60s if left out.
+  #
+  # SUPPORTED SERVICES (addresses checked 30 December 2026)
+  #   With a free plan : OpenRouter, Groq, Mistral, Cerebras
+  #   Usually paid     : OpenAI, Anthropic Claude, DeepSeek, Azure OpenAI, Amazon Bedrock
+  #   On this PC, free : LM Studio, vLLM
+  #   Others that use OpenAI's format, such as Together AI and Fireworks, should work too.
+  #   Free plans change often and may use your questions for training. Check their terms.
+  #
+  # NOT SUPPORTED HERE (these need a new AiProvider class)
+  #   Services with their own request format, or a login that isn't a plain API key.
+  # ---------------------------------------------------------------------------------------
+
+  # openai-compatible:
+
+  #   # --- With a free plan ---
+
+  #   # OpenRouter: one key, many models. openrouter/free picks a free model for you.
+  #   # Models: https://openrouter.ai/models   Keys: https://openrouter.ai/settings/keys
+  #   - name: openrouter
+  #     base-url: https://openrouter.ai/api/v1
+  #     model: openrouter/free
+  #     api-key: ${OPENROUTER_API_KEY:}
+  #     cloud: true
+  #     billing-enabled: false
+
+  #   # Groq: very fast. Models: https://console.groq.com/docs/models
+  #   - name: groq
+  #     base-url: https://api.groq.com/openai/v1
+  #     model: openai/gpt-oss-20b
+  #     api-key: ${GROQ_API_KEY:}
+  #     cloud: true
+  #     billing-enabled: false
+
+  #   # Mistral. Models: https://docs.mistral.ai
+  #   - name: mistral
+  #     base-url: https://api.mistral.ai/v1
+  #     model: choose-a-model
+  #     api-key: ${MISTRAL_API_KEY:}
+  #     cloud: true
+  #     billing-enabled: false
+
+  #   # Cerebras. Models: https://inference-docs.cerebras.ai
+  #   - name: cerebras
+  #     base-url: https://api.cerebras.ai/v1
+  #     model: choose-a-model
+  #     api-key: ${CEREBRAS_API_KEY:}
+  #     cloud: true
+  #     billing-enabled: false
+
+  #   # --- Usually paid. Set billing-enabled to true and add the model to "pricing" ---
+
+  #   # OpenAI (ChatGPT models). Models: https://platform.openai.com/docs/models
+  #   - name: openai
+  #     base-url: https://api.openai.com/v1
+  #     model: choose-a-model
+  #     api-key: ${OPENAI_API_KEY:}
+  #     cloud: true
+  #     billing-enabled: true
+  #     max-tokens-field: max_completion_tokens
+
+  #   # Anthropic (Claude models). This compatible version is meant mainly for testing.
+  #   # Models: https://platform.claude.com/docs
+  #   - name: claude
+  #     base-url: https://api.anthropic.com/v1
+  #     model: choose-a-model
+  #     api-key: ${ANTHROPIC_API_KEY:}
+  #     cloud: true
+  #     billing-enabled: true
+
+  #   # DeepSeek. Models: https://api-docs.deepseek.com
+  #   - name: deepseek
+  #     base-url: https://api.deepseek.com
+  #     model: choose-a-model
+  #     api-key: ${DEEPSEEK_API_KEY:}
+  #     cloud: true
+  #     billing-enabled: true
+
+  #   # Azure OpenAI. Replace YOUR-RESOURCE-NAME. model is your deployment name.
+  #   - name: azure
+  #     base-url: https://YOUR-RESOURCE-NAME.openai.azure.com/openai/v1
+  #     model: choose-a-model
+  #     api-key: ${AZURE_OPENAI_API_KEY:}
+  #     cloud: true
+  #     billing-enabled: true
+  #     max-tokens-field: max_completion_tokens
+
+  #   # Amazon Bedrock, with a Bedrock API key. Replace us-east-1 with your region.
+  #   - name: bedrock
+  #     base-url: https://bedrock-mantle.us-east-1.api.aws/v1
+  #     model: choose-a-model
+  #     api-key: ${AWS_BEARER_TOKEN_BEDROCK:}
+  #     cloud: true
+  #     billing-enabled: true
+
+  #   # --- On this PC, free. Private questions are allowed ---
+
+  #   # LM Studio: start its local server first.
+  #   - name: lmstudio
+  #     base-url: http://127.0.0.1:1234/v1
+  #     model: choose-a-model
+  #     cloud: false
+  #     connect-timeout: 500ms
+  #     read-timeout: 120s
+
+  #   # vLLM
+  #   - name: vllm
+  #     base-url: http://127.0.0.1:8000/v1
+  #     model: choose-a-model
+  #     cloud: false
+  #     connect-timeout: 500ms
+  #     read-timeout: 120s
+
+  # Saved answers. A repeated question is answered from memory, without asking a model.
+  cache:
+    ttl: 1h                             # how long an answer is kept
+    max-entries: 1000                   # the most answers kept at once
+
+  # Stops calling a provider that keeps failing, so users don't wait for it every time.
+  circuit-breaker:
+    failures-to-open: 3                 # pause a provider after this many failures in a row
+    retry-after: 15s                    # then try it again after this long
+
+  # Prices, used to work out the cost of each answer. USD per 1 million tokens, checked 30 December 2026.
+  # A model can have several entries. The newest one that has started is used.
+  # https://ai.google.dev/gemini-api/docs/pricing
+  # Add an entry for every model you pay for. Free and local models don't need one.
+  pricing:
+    - model: gemini-3.5-flash-lite
+      effective-from: "2026-01-01"
+      input-per-million: 0.30
+      output-per-million: 2.50
+    - model: gemini-3.8-flash
+      effective-from: "2026-01-01"
+      input-per-million: 0.75
+      output-per-million: 3.75
+    - model: gemini-3.8-flash
+      effective-from: "2027-01-01"
+      input-per-million: 1.50
+      output-per-million: 7.50

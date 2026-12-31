@@ -1,0 +1,16 @@
+target/
+!.mvn/wrapper/
+
+# Local only
+.env
+application-local.yml
+data/
+*.mv.db
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
