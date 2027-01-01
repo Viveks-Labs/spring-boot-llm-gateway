@@ -1,12 +1,18 @@
 # Spring Boot LLM Gateway
 
+[![CI](https://github.com/Viveks-Labs/spring-boot-llm-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/Viveks-Labs/spring-boot-llm-gateway/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE.md)
+[![Java 17 or newer](https://img.shields.io/badge/Java-17%2B-orange?logo=openjdk&logoColor=white)](docs/setup-local.md)
+[![Spring Boot 4.2.1](https://img.shields.io/badge/Spring%20Boot-4.2.1-6DB33F?logo=springboot&logoColor=white)](pom.xml)
+[![OpenAPI 3.1](https://img.shields.io/badge/OpenAPI-3.1-6BA539?logo=openapiinitiative&logoColor=white)](docs/api-guide.md)
+
 **A simple reference project that shows how to build an LLM gateway with Java and Spring Boot: one API in front of many
 AI models, so you can switch or add a model without changing your applications.**
 
 Download it, run it on your own computer for free, stop one AI model and watch the next one take over, then use it as a
 starting point for your own gateway.
 
-By [Vivek's Labs](https://vivek.id). Free to use under the [MIT License](LICENSE.md).
+By [Vivek's Labs](https://vivek.id). Free to use under the [Apache License 2.0](LICENSE.md).
 
 ![The chat page: Ollama answers the first question, then Gemini takes over](docs/images/chat-fallback.png)
 
@@ -120,9 +126,8 @@ Type the commands in **PowerShell**: press the Windows key, type `PowerShell` an
 
 **1. Install Ollama and download a model**
 
-Download it from [ollama.com/download](https://ollama.com/download) and run the installer. 
-[Ollama guide](docs/setup-ollama.md) shows each click. Then open a **new** PowerShell
-window:
+Download it from [ollama.com/download](https://ollama.com/download) and run the installer. The
+[Ollama guide](docs/setup-ollama.md) shows each click. Then open a **new** PowerShell window:
 
 ```powershell
 ollama pull qwen3.5:4b
@@ -301,11 +306,11 @@ See the [Security Policy](SECURITY.md) for more.
 
 ## License and contributing
 
-This project is open source under the [MIT License](LICENSE.md). You may use, change and share it, including
-in commercial work, as long as you keep the copyright notice.
+This project is open source under the [Apache License 2.0](LICENSE.md). You may use, change and share it, including
+in commercial work. If you share it, include the license and the [NOTICE](NOTICE) file, and say which files you changed.
 
-The Maven wrapper scripts (`mvnw` and `mvnw.cmd`) come from the Apache Software Foundation and keep their own
-Apache License 2.0. AI models and services have their own terms.
+The Maven wrapper scripts (`mvnw` and `mvnw.cmd`) come from the Apache Software Foundation, under the same license.
+AI models and services have their own terms.
 
 Ideas and fixes are welcome. See [Contributing](CONTRIBUTING.md).
 

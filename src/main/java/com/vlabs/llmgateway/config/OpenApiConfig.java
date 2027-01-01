@@ -14,6 +14,6 @@ import org.springframework.context.annotation.Configuration;
         description = "One API in front of many AI models. Asks the first model in provider-order, and moves on to the "
                 + "next one if it can't answer. Includes response caching and cost tracking.",
         contact = @Contact(name = "Vivek's Labs", url = "https://vivek.id"),
-        license = @License(name = "MIT License")))
+        license = @License(name = "Apache License 2.0", url = "https://www.apache.org/licenses/LICENSE-2.0")))
 public class OpenApiConfig {
 }
